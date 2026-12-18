@@ -1,0 +1,1246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090d0b">
+<title>SQL Terminal</title>
+<style>
+:root{color-scheme:dark;--bg:#000000;--line:#2a3a30;--text:#e7f0e9;--muted:#9aac9f;--green:#83e0a0;--red:#ff8585;--blue:#3478e5}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;background:#000;color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+.app{max-width:960px;margin:auto;min-height:100vh;min-height:100dvh;padding:14px 12px 24px;background:#000;display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{font-weight:750;letter-spacing:.3px}.subtitle,.status,footer{font-size:12px;color:var(--muted);line-height:1.5}
+.status{white-space:nowrap}
+.terminal{background:#000;border:0;border-radius:0;padding:14px;font:14px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;min-height:calc(100dvh - 82px);max-height:none;overflow:auto;overflow-wrap:anywhere}
+.terminal-topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.terminal-title{color:#e8e8e8;font-weight:650}
+.history-arrows{display:flex;gap:6px}
+button{width:40px;height:36px;padding:0;border-radius:8px;background:#17251b;border:1px solid #36503e;color:var(--green);font:22px/1 ui-monospace,monospace}
+button:active{background:#294333}
+.terminal-bottom{display:flex;justify-content:flex-end;position:fixed;right:14px;bottom:14px;padding:0;background:transparent;z-index:50}
+.autocomplete{position:absolute;left:54px;right:4px;top:calc(100% + 3px);transform:none;margin:0;width:auto;min-width:0;max-width:none;max-height:min(220px,38vh);overflow-y:auto;overflow-x:hidden;background:#101010;border:1px solid #3a3a3a;border-radius:7px;box-shadow:0 5px 18px rgba(0,0,0,.55);z-index:100;display:none;font:13px ui-monospace,monospace}
+.autocomplete.show{display:block}
+.suggestion{display:block;width:100%;min-width:0;padding:7px 10px;white-space:normal;overflow-wrap:anywhere;cursor:pointer;color:#e8e8e8}
+.suggestion.active,.suggestion:hover{background:#303030;color:#fff}
+.entry{position:relative}
+.line{white-space:pre-wrap;margin:0 0 5px}.green{color:#e8e8e8}.muted{color:#aaa}.error{color:#ff7777}
+.result{overflow-x:auto;margin:7px 0 10px;color:#e8e8e8}.result pre{margin:0;font:14px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;}
+.entry{display:flex;align-items:flex-end;gap:8px;background:#000;border:0;border-radius:0;padding:9px 4px;margin-top:10px;position:relative;z-index:30}
+.prompt{font:14px ui-monospace,monospace;color:#e8e8e8;white-space:nowrap;padding:10px 0}
+textarea{background:transparent;color:#e8e8e8;border:0;outline:0;resize:none;min-width:0;flex:1;font:14px/1.5 ui-monospace,monospace;min-height:42px;max-height:150px;padding:8px 0}
+textarea:focus-visible{outline:0}
+@media(min-width:700px){.app{padding:22px}.terminal{min-height:calc(100dvh - 90px);max-height:none}}
+
+.number-game{position:fixed;inset:0;z-index:1000;overflow:auto;background:#000;color:#f2fff5;padding:18px max(18px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));font:16px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.number-game[hidden]{display:none}
+.game-header{max-width:900px;margin:0 auto 22px;padding:0 0 12px;border-bottom:2px solid #55ef91;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.game-brand{font-size:clamp(18px,4vw,28px);font-weight:800;color:#f4fff7}
+.game-best{color:#65f39b;white-space:nowrap}
+.game-main{max-width:900px;margin:0 auto}
+.game-intro{border:2px solid #55ef91;border-radius:12px;padding:18px;margin:0 0 24px;font-size:clamp(16px,3.5vw,22px)}
+.game-intro strong{color:#65f39b}
+.game-entry{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin:0 0 14px}
+.game-entry label{font-weight:700}
+.game-entry input{min-width:0;width:100%;background:#050505;color:#fff;border:2px solid #55ef91;border-radius:8px;padding:12px;font:inherit;font-size:18px}
+
+.game-message{min-height:30px;color:#65f39b;margin:10px 0 16px;font-weight:700}
+.game-message.low,.game-message.high{color:#ff7777}
+.game-stats{display:flex;justify-content:space-between;gap:12px;color:#b8c8bd;padding:10px 0;border-top:1px solid #294b35;border-bottom:1px solid #294b35}
+.game-stats strong{color:#65f39b}
+.game-history-panel{margin-top:20px;border:2px solid #55ef91;border-radius:12px;padding:14px}
+.game-history-panel h2{margin:0 0 10px;color:#65f39b;font-size:20px}
+.game-history{margin:0;padding-left:28px}
+.game-history li{padding:3px 0}
+.game-history .too-low,.game-history .too-high{color:#ff7777}
+.game-history .correct{color:#65f39b}
+.game-win-panel{margin-top:18px;padding:16px;border:2px solid #55ef91;border-radius:12px;display:flex;flex-direction:column;gap:6px;text-align:center;color:#65f39b;font-size:18px}
+.game-win-panel[hidden]{display:none}
+.game-footer{max-width:900px;margin:24px auto 0;padding-top:14px;border-top:2px solid #55ef91;display:flex;justify-content:space-between;gap:12px;color:#b8c8bd}
+.game-action{display:flex;align-items:center;gap:10px;background:transparent;color:#b8c8bd;border:0;padding:8px 0;font:inherit;cursor:pointer;touch-action:manipulation}
+.game-action kbd{display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:38px;border:1px solid #55ef91;border-radius:7px;padding:4px 9px;color:#65f39b;font:inherit}
+.game-action:active{color:#65f39b;opacity:.75}
+.game-action:focus-visible{outline:2px solid #65f39b;outline-offset:4px}
+@media(max-width:520px){.number-game{padding-top:14px}.game-header{align-items:flex-start;flex-direction:column}.game-footer{font-size:12px}.game-action{gap:7px}}
+
+
+.game-range-button{background:transparent;border:0;padding:0;color:#b8c8bd;font:inherit;cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px;touch-action:manipulation}
+.game-range-button:active{color:#65f39b}
+.game-range-editor{margin:14px 0;padding:14px;border:1px solid #55ef91;border-radius:10px;background:#050505}
+.game-range-editor[hidden]{display:none}
+.game-range-editor label{display:block;color:#b8c8bd;font-size:14px;margin-bottom:9px}
+.game-range-edit-row{display:flex;align-items:center;gap:10px}
+.game-range-edit-row span{color:#65f39b;font-weight:700;white-space:nowrap}
+.game-range-edit-row input{min-width:0;width:100%;background:#000;color:#fff;border:1px solid #55ef91;border-radius:7px;padding:9px;font:inherit}
+.game-range-edit-row button{background:#102819;color:#65f39b;border:1px solid #55ef91;border-radius:7px;padding:9px 14px;font:inherit;cursor:pointer}
+
+
+/* Mobile layout fixes: keep range and footer controls in one horizontal row. */
+.number-game{
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  min-height:100vh;
+  min-height:100dvh;
+  overflow-x:hidden;
+  overflow-y:auto;
+  padding:clamp(10px,2.5vw,18px) max(12px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+}
+.game-header,.game-main,.game-footer{width:100%;max-width:900px;min-width:0}
+.game-header{margin-bottom:clamp(12px,2.5vh,22px);flex-wrap:wrap}
+.game-intro{margin-bottom:clamp(14px,2.5vh,24px);padding:clamp(12px,3vw,18px)}
+.game-entry{gap:8px;margin-bottom:8px}
+.game-stats{
+  display:flex;
+  flex-direction:row;
+  flex-wrap:nowrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+}
+.game-stats > span,.game-stats > button{min-width:0;flex:0 1 auto}
+.game-range-button{
+  display:inline-flex;
+  align-items:center;
+  justify-content:flex-end;
+  width:auto;
+  min-width:max-content;
+  max-width:100%;
+  height:auto;
+  white-space:nowrap;
+  flex:0 0 auto;
+  padding:4px 0;
+  font-size:inherit;
+  line-height:1.4;
+}
+.game-range-editor{width:100%;max-width:100%;margin:10px 0;padding:12px}
+.game-range-edit-row{min-width:0}
+.game-range-edit-row input{width:1%;flex:1 1 auto}
+.game-range-edit-row button{width:auto;height:auto;min-height:38px;flex:0 0 auto}
+.game-history-panel{margin-top:14px;padding:12px}
+.game-win-panel{margin-top:14px;padding:12px;font-size:clamp(15px,3.8vw,18px)}
+.game-footer{
+  display:flex;
+  flex-direction:row;
+  flex-wrap:nowrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin:16px auto 0;
+  padding-top:10px;
+  font-size:clamp(11px,2.8vw,15px);
+}
+.game-action{
+  display:flex;
+  flex:1 1 0;
+  min-width:0;
+  width:auto;
+  height:auto;
+  min-height:42px;
+  align-items:center;
+  justify-content:flex-start;
+  gap:clamp(5px,1.5vw,10px);
+  white-space:nowrap;
+  padding:3px 0;
+  font-size:inherit;
+  line-height:1.2;
+}
+.game-action span{white-space:nowrap;min-width:0}
+.game-action kbd{
+  display:inline-flex;
+  flex:0 0 36px;
+  width:36px;
+  min-width:36px;
+  height:36px;
+  min-height:36px;
+  align-items:center;
+  justify-content:center;
+  padding:0;
+}
+@media(max-width:380px){
+  .game-action{gap:4px;font-size:10px}
+  .game-action kbd{flex-basis:32px;width:32px;min-width:32px;height:32px;min-height:32px}
+  .game-stats{font-size:13px}
+}
+
+
+
+
+.rps-game{--bg:#08183f;--panel:#10285d;--panel2:#142f6c;--line:#3159a5;--text:#f4f7ff;--muted:#b9c9ef;--gold:#ffd18a;--green:#83c85f;color-scheme:dark;position:fixed;inset:0;z-index:1100;overflow:auto;background:radial-gradient(ellipse at 50% 30%,#142c64 0,#0b1d4b 55%,#061333 100%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.rps-game[hidden]{display:none}
+.rps-shell{width:min(100%,850px);min-height:100%;margin:auto;padding:clamp(16px,3vw,28px);display:flex;flex-direction:column;gap:clamp(14px,2.2vh,22px)}
+.rps-shell{
+  width:min(100%,850px); min-height:100vh; min-height:100dvh;
+  margin:auto; padding:clamp(16px,3vw,28px);
+  display:flex; flex-direction:column; gap:clamp(14px,2.2vh,22px);
+}
+.rps-shell header{text-align:center}
+.rps-shell h1{font-size:clamp(25px,5vw,42px);line-height:1.1;margin:4px 0 5px;font-weight:800;letter-spacing:.3px}
+.rps-subtitle{color:var(--muted);font-size:clamp(15px,2.8vw,21px);font-weight:600}
+.rps-scoreboard{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rps-score{
+  min-height:76px;border:2px solid var(--line);border-radius:22px;
+  background:rgba(18,43,96,.75);display:flex;align-items:center;
+  justify-content:center;gap:18px;font-size:clamp(17px,3.5vw,24px);font-weight:650;
+}
+.rps-score strong{font-size:1.55em}
+.rps-arena{
+  position:relative;flex:1;min-height:260px;display:grid;
+  grid-template-columns:1fr 1fr;align-items:center;gap:8px;
+  border:2px solid rgba(49,89,165,.55);border-radius:28px;
+  background:rgba(5,18,52,.35);padding:18px 10px;
+}
+.rps-player{min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+.rps-player-name{font-size:clamp(11px,2vw,14px);letter-spacing:2.5px;color:var(--muted);font-weight:800}
+.rps-hand-wrap{width:100%;height:clamp(130px,24vw,205px);display:flex;align-items:center;justify-content:center}
+.rps-hand-wrap svg,.rps-hand-wrap img{width:100%;height:100%;object-fit:contain;overflow:visible;filter:drop-shadow(0 8px 5px #020b22aa)}
+.rps-choice-name{font-size:clamp(14px,2.7vw,19px);font-weight:700;min-height:25px}
+.rps-choice-name{display:none !important}
+.rps-vs{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-weight:900;color:var(--gold);font-size:clamp(18px,3vw,25px);text-shadow:0 2px 8px #0008}
+.rps-result{text-align:center;min-height:34px;font-size:clamp(20px,4vw,27px);font-weight:800;color:var(--gold)}
+.rps-prompt{text-align:center;color:var(--muted);font-size:clamp(14px,2.8vw,19px);margin-top:-8px}
+.rps-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:center}
+.rps-choice{
+  border:2px solid var(--line);border-radius:20px;background:linear-gradient(145deg,#17366f,#10285b);
+  color:var(--text);min-height:125px;padding:10px 5px 12px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  font:inherit;font-size:clamp(15px,3vw,20px);font-weight:700;
+  box-shadow:0 5px 0 #071638;transition:transform .12s,border-color .12s,background .12s;
+  -webkit-tap-highlight-color:transparent;
+}
+.rps-choice:active{transform:translateY(3px);box-shadow:0 2px 0 #071638}
+.rps-choice:focus-visible,.rps-reset:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.rps-choice.image-choice{
+  width:100%; min-width:0; min-height:clamp(78px,12vw,108px);
+  height:clamp(78px,12vw,108px); padding:0; aspect-ratio:auto;
+  overflow:hidden; border:0; border-radius:12px; background:transparent;
+  box-shadow:none; display:block; gap:0;
+}
+.rps-choice.image-choice img{
+  display:block; width:100%; height:100%; object-fit:fill;
+  border:0; border-radius:12px;
+}
+.rps-choice.image-choice:active{transform:translateY(2px);box-shadow:none}
+.rps-choice svg{width:76px;height:72px;filter:drop-shadow(0 3px 2px #0005)}
+.rps-bottom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:12px;width:100%;}
+.rps-action-group{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0;}
+.rps-reset{
+  flex:0 0 68px;width:68px;height:68px;min-width:68px;
+  border:3px solid var(--line);border-radius:20px;background:#142f6c;color:white;
+  padding:0;font:inherit;font-size:25px;font-weight:800;cursor:pointer;
+  box-shadow:0 4px 0 #071638;
+}
+.rps-action-label{font-size:clamp(15px,2.8vw,19px);font-weight:700;color:var(--text);white-space:nowrap;}
+.rps-hint{grid-column:1/-1;text-align:center;color:var(--muted);font-size:15px;margin-top:2px}
+@media(max-width:420px){
+ .rps-shell{padding:14px 12px;gap:14px}
+ .rps-score{min-height:65px;border-radius:18px;gap:10px}
+ .rps-arena{min-height:245px;padding:12px 3px}
+ .rps-hand-wrap{height:clamp(120px,34vw,155px)}
+ .rps-choices{gap:8px}
+ .rps-choice.image-choice{height:82px;min-height:82px}
+ .rps-action-group{gap:7px}
+ .rps-reset{flex-basis:58px;width:58px;min-width:58px;height:58px;border-radius:17px;font-size:23px}
+ .rps-action-label{font-size:14px}
+}
+@media(max-height:720px){
+ .rps-shell{gap:12px;padding-top:12px;padding-bottom:12px}
+ .rps-arena{min-height:205px}
+ .rps-hand-wrap{height:clamp(110px,19vh,150px)}
+ .rps-choice{min-height:95px}
+ .rps-choice svg{height:55px;width:62px}
+}
+
+
+.rps-choice:disabled { opacity: .48; cursor: not-allowed; filter: grayscale(.35); }
+</style>
+
+<style>
+.combo-game-overlay{position:fixed;inset:0;z-index:2000;background:#000;display:flex;flex-direction:column;align-items:stretch;justify-content:center}
+.combo-game-overlay[hidden],#combo-game-frame[hidden],.combo-player-name-form[hidden]{display:none!important}
+.combo-player-name-form{margin:auto;width:min(92vw,420px);box-sizing:border-box;padding:24px;display:flex;flex-direction:column;gap:14px;border:1px solid #36503e;border-radius:16px;background:#07100a;color:#e7f0e9;font:600 15px system-ui}
+.combo-player-name-form label{text-align:center;color:#8dffb2;letter-spacing:1px}
+.combo-player-name-form input{width:100%;box-sizing:border-box;padding:13px;border:1px solid #52745c;border-radius:9px;background:#000;color:#fff;font:16px system-ui}
+.combo-player-name-form button{width:100%;height:46px;border:1px solid #55ef91;border-radius:9px;background:#12301d;color:#aaffc0;font:700 14px system-ui}
+#combo-game-frame{display:block;flex:1 1 auto;width:100%;height:100%;border:0;background:#000}
+</style>
+
+</head>
+<body>
+<main class="app">
+<header>
+  <div><div class="brand">▣ SQL TERMINAL</div></div>
+  <div id="status" class="status">Starting…</div>
+</header>
+<section id="terminal" class="terminal" aria-label="SQL terminal output" aria-live="polite">
+  <div class="terminal-topbar">
+    <span class="terminal-title">SQL Terminal</span>
+  </div>
+  <p class="line muted" id="startup-message">Loading local MySQL-compatible engine…</p>
+  <form id="command-form" class="entry">
+    <label class="prompt" id="prompt-label" for="command">sql&gt;&gt;&gt;</label>
+    <textarea id="command" rows="1" disabled spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <div id="autocomplete" class="autocomplete" role="listbox" aria-label="SQL suggestions"></div>
+  </form>
+  <div class="terminal-bottom">
+    <div class="history-arrows">
+      <button id="history-up" type="button" aria-label="Previous command" title="Previous command">↑</button>
+      <button id="history-down" type="button" aria-label="Next command" title="Next command">↓</button>
+    </div>
+  </div>
+</section>
+</main>
+
+</body>
+<script type="module">
+const $ = id => document.getElementById(id);
+const terminal = $('terminal');
+const input = $('command');
+const form = $('command-form');
+// Database adapter is initialized after the WebAssembly engine loads.
+// Command recall is session-only. Commands are not written to localStorage or IndexedDB.
+let commandHistory = [];
+let historyIndex = 0;
+async function rememberCommand(command) {
+  if (!command) return;
+  commandHistory.push(command);
+  if (commandHistory.length > 500) commandHistory = commandHistory.slice(-500);
+  historyIndex = commandHistory.length;
+}
+let activeDatabase = 'template1';
+let busy = false;
+
+function addLine(text, kind='line') {
+  const p = document.createElement('p');
+  p.className = 'line ' + kind;
+  p.textContent = text;
+  terminal.insertBefore(p, form);
+  terminal.scrollTop = terminal.scrollHeight;
+}
+function addTable(rows, fields) {
+  if (!rows || rows.length === 0) { addLine('(0 rows)','muted'); return; }
+  const cols = fields?.length ? fields.map(f=>f.name) : Object.keys(rows[0]);
+  const values = rows.map(row => cols.map((c,i) => {
+    // SQL result rows may contain duplicate column names (for example, two
+    // tables both having rollno/name/marks in a Cartesian product). Keep
+    // positional values so one table's columns never overwrite the other's.
+    const value = Array.isArray(row) ? row[i] : row[c];
+    if (value === null || value === undefined) return 'NULL';
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+      const day=String(value.getUTCDate()).padStart(2,'0');
+      const month=String(value.getUTCMonth()+1).padStart(2,'0');
+      const year=value.getUTCFullYear();
+      return `${day}-${month}-${year}`;
+    }
+    const text=String(value);
+    const dateMatch=text.match(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/);
+    return dateMatch ? `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}` : text;
+  }));
+  const widths = cols.map((c,i)=>Math.max(String(c).length,...values.map(row=>row[i].length)));
+  const border = '+' + widths.map(w=>'-'.repeat(w+2)).join('+') + '+';
+  const formatRow = row => '| ' + row.map((v,i)=>String(v).padEnd(widths[i])).join(' | ') + ' |';
+  const lines = [border,formatRow(cols),border,...values.map(formatRow),border];
+  const wrap = document.createElement('div');
+  wrap.className = 'result';
+  const pre = document.createElement('pre');
+  pre.textContent = lines.join('\n');
+  wrap.appendChild(pre);
+  terminal.insertBefore(wrap,form);
+  addLine(`(${rows.length} row${rows.length===1?'':'s'})`,'muted');
+}
+function getPromptText() {
+  return activeDatabase === 'template1' ? 'MYSQL>' : `[${activeDatabase}]=>`;
+}
+function setPrompt() {
+  $('prompt-label').textContent = getPromptText();
+}
+function clearAllHistory() {
+  // SYSTEM CLS clears visible output. Up/down recall remains available for this session only.
+  historyIndex = commandHistory.length;
+  const topbar = terminal.querySelector('.terminal-topbar');
+  const bottomControls = terminal.querySelector('.terminal-bottom');
+  hideSuggestions();
+  terminal.replaceChildren(topbar,form,bottomControls);
+  addLine('Screen cleared. Session command recall remains available.','muted');
+  input.value='';
+  input.style.height='auto';
+  input.focus();
+}
+function recallHistory(delta) {
+  if (!commandHistory.length) return;
+  historyIndex = Math.max(0,Math.min(commandHistory.length,historyIndex+delta));
+  input.value = historyIndex===commandHistory.length ? '' : commandHistory[historyIndex];
+  input.focus();
+  input.setSelectionRange(input.value.length,input.value.length);
+  input.dispatchEvent(new Event('input'));
+}
+
+// Context-aware SQL autocomplete: SQL keywords, databases, tables and columns.
+const suggestionBox = $('autocomplete');
+// Suggestions remain inside the command form, directly below the input, as in the original layout.
+let suggestionItems = [];
+let suggestionIndex = 0;
+let suggestionRequest = 0;
+function hideSuggestions() {
+  suggestionBox.classList.remove('show');
+  suggestionBox.replaceChildren();
+  suggestionItems = [];
+  suggestionIndex = 0;
+}
+function currentSchema() { return activeDatabase === 'template1' ? 'public' : activeDatabase; }
+async function getDatabaseSuggestions() {
+  return [...databaseEngines.keys()].sort().map(value => ({value, detail:'database'}));
+}
+async function getTableSuggestions() {
+  return getSqlTables().map(value => ({value, detail:'table'}));
+}
+async function getColumnSuggestions(tableName) {
+  if (!tableName) return [];
+  return getSqlColumns(tableName.replaceAll('"','')).map(value => ({value, detail:'column'}));
+}
+const keywordOptions = {
+  CREATE:['DATABASE','TABLE','SCHEMA','INDEX','VIEW'], DROP:['DATABASE','TABLE','SCHEMA','INDEX','VIEW'],
+  ALTER:['DATABASE','TABLE','SCHEMA','INDEX'], SHOW:['DATABASES','TABLES'], SELECT:['*','DISTINCT','ALL'],
+  INSERT:['INTO'], UPDATE:['SET'], DELETE:['FROM'], TRUNCATE:['TABLE'],
+  FROM:['WHERE','JOIN','LEFT JOIN','RIGHT JOIN','INNER JOIN','ORDER BY','GROUP BY'],
+  WHERE:['AND','OR','IN','LIKE','BETWEEN','IS NULL','IS NOT NULL'], ORDER:['BY'], GROUP:['BY'], JOIN:['ON'], SET:['WHERE']
+};
+function keywordItems(words, typed) { return words.filter(w=>w.startsWith(typed)).map(w=>({value:w,detail:'SQL keyword'})); }
+async function updateSuggestions() {
+  const request=++suggestionRequest;
+  if (!db || input.disabled) { hideSuggestions(); return; }
+  const cursor=input.selectionStart;
+  const before=input.value.slice(0,cursor);
+  // Do not suggest the first command word, or show a menu for an empty input.
+  // Suggestions begin only after the user has started the command and typed a space.
+  if (!before.trim() || !/\s/.test(before) || /;\s*$/.test(before)) {
+    hideSuggestions();
+    return;
+  }
+  const tokenMatch=before.match(/([a-zA-Z_*][\w$]*|)$/);
+  const typed=(tokenMatch?.[1]||'').toUpperCase();
+  const prefix=before.slice(0,before.length-(tokenMatch?.[1]||'').length);
+  const trimmed=prefix.trimEnd();
+  let options=[];
+  try {
+    if (/\b(?:FROM|JOIN|UPDATE|INTO|TABLE|TRUNCATE)\s*$/i.test(trimmed)) {
+      options=await getTableSuggestions();
+    } else if (/\b(?:USE|DROP\s+DATABASE)\s*$/i.test(trimmed)) {
+      options=await getDatabaseSuggestions();
+    } else if (/\b(?:SELECT|WHERE|AND|OR|BY|SET)\s+[\w*]*$/i.test(before)) {
+      const fromMatch=before.match(/\bFROM\s+("?[\w]+"?)/i);
+      if (fromMatch) options=await getColumnSuggestions(fromMatch[1]);
+      if (!options.length) options=keywordItems(['*','DISTINCT','COUNT','SUM','AVG','MIN','MAX','AS','AND','OR','IN','LIKE','IS','NULL','NOT','ORDER BY','GROUP BY','LIMIT'],typed);
+    } else {
+      const lastWord=trimmed.split(/\s+/).pop()?.toUpperCase()||'';
+      options=keywordItems(keywordOptions[lastWord]||[],typed);
+      if (!options.length && typed) options=keywordItems(['SELECT','INSERT','UPDATE','DELETE','CREATE','ALTER','DROP','TRUNCATE','SHOW','USE','DESCRIBE','DESC','FROM','WHERE','JOIN','ORDER BY','GROUP BY','LIMIT','VALUES','SET','INTO','TABLE','DATABASE'],typed);
+      if (!options.length && !typed) options=keywordItems(['SELECT','INSERT','UPDATE','DELETE','CREATE','ALTER','DROP','TRUNCATE','SHOW','USE','DESCRIBE','DESC'],'');
+    }
+  } catch(e) { options=[]; }
+  if (request!==suggestionRequest) return;
+  if (!options.length) { hideSuggestions(); return; }
+  suggestionItems=options.slice(0,40); suggestionIndex=0; suggestionBox.replaceChildren();
+  suggestionItems.forEach((item,index)=>{
+    const row=document.createElement('div'); row.className='suggestion'+(index===0?' active':''); row.setAttribute('role','option');
+    const name=document.createElement('span'); name.textContent=item.value;
+    row.append(name); row.addEventListener('mousedown',e=>{e.preventDefault();applySuggestion(index);}); suggestionBox.appendChild(row);
+  });
+  suggestionBox.classList.add('show');
+}
+function applySuggestion(index) {
+  const item=suggestionItems[index]; if(!item)return;
+  const cursor=input.selectionStart, selectionEnd=input.selectionEnd;
+  const before=input.value.slice(0,cursor), after=input.value.slice(selectionEnd);
+  const token=before.match(/[a-zA-Z_*][\w$]*$/);
+  const replaceStart=token?cursor-token[0].length:cursor;
+  const inserted=item.value+(/\s$/.test(item.value)?' ':' ');
+  input.value=input.value.slice(0,replaceStart)+inserted+after;
+  const nextCursor=replaceStart+inserted.length;
+  input.focus(); input.setSelectionRange(nextCursor,nextCursor); hideSuggestions(); input.dispatchEvent(new Event('input'));
+}
+function moveSuggestion(delta) {
+  if(!suggestionItems.length)return;
+  suggestionIndex=(suggestionIndex+delta+suggestionItems.length)%suggestionItems.length;
+  [...suggestionBox.children].forEach((row,index)=>row.classList.toggle('active',index===suggestionIndex));
+}
+
+function validName(name) {
+  const n=name.replace(/^"|"$/g,'');
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(n)) throw new Error('Use a simple database name (letters, numbers, underscore).');
+  return n.toLowerCase();
+}
+async function listDatabases() {
+  addTable([...databaseEngines.keys()].sort().map(Database => ({Database})), [{name:'Database'}]);
+}
+async function showDatabaseTree() {
+  const names=[...databaseEngines.keys()].sort();
+  const lines=['Databases'];
+  for(let i=0;i<names.length;i++){
+    const name=names[i], prefix=i===names.length-1?'└── ':'├── ';
+    lines.push(prefix+name);
+    const tables=getSqlTables(name);
+    const indent=i===names.length-1?'    ':'│   ';
+    if(!tables.length) lines.push(indent+'└── (no tables)');
+    else tables.forEach((t,j)=>lines.push(indent+(j===tables.length-1?'└── ':'├── ')+t));
+  }
+  addLine(lines.join('\n'),'muted');
+}
+function makeLikeCaseInsensitive(sql) {
+  let out = '';
+  let i = 0;
+  let state = 'normal';
+  while (i < sql.length) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+    if (state === 'single') {
+      out += ch;
+      if (ch === "'" && next === "'") { out += next; i += 2; continue; }
+      if (ch === "'") state = 'normal';
+      i++; continue;
+    }
+    if (state === 'double') {
+      out += ch;
+      if (ch === '"' && next === '"') { out += next; i += 2; continue; }
+      if (ch === '"') state = 'normal';
+      i++; continue;
+    }
+    if (state === 'lineComment') {
+      out += ch; i++;
+      if (ch === '\n') state = 'normal';
+      continue;
+    }
+    if (state === 'blockComment') {
+      out += ch; i++;
+      if (ch === '*' && next === '/') { out += next; i++; state = 'normal'; }
+      continue;
+    }
+    if (ch === "'") { state = 'single'; out += ch; i++; continue; }
+    if (ch === '"') { state = 'double'; out += ch; i++; continue; }
+    if (ch === '-' && next === '-') { state = 'lineComment'; out += '--'; i += 2; continue; }
+    if (ch === '/' && next === '*') { state = 'blockComment'; out += '/*'; i += 2; continue; }
+    const word = sql.slice(i).match(/^[A-Za-z_][A-Za-z0-9_$]*/)?.[0];
+    if (word) {
+      out += word;
+      i += word.length;
+      continue;
+    }
+    out += ch; i++;
+  }
+  return out;
+}
+
+function quoteIdentifier(value) {
+  return '"' + String(value).replaceAll('"', '""') + '"';
+}
+async function dropDeclaredPrimaryKey(table) {
+  const master=engineDb.exec(`SELECT sql FROM sqlite_master WHERE type='table' AND name=${sqlLiteral(table)}`);
+  const createSql=master[0]?.values?.[0]?.[0];
+  if(!createSql) return false;
+  const open=createSql.indexOf('('), close=createSql.lastIndexOf(')');
+  if(open<0 || close<=open) return false;
+  const body=createSql.slice(open+1,close);
+  const parts=splitSqlList(body);
+  let removed=false;
+  const rewritten=[];
+  for(let part of parts){
+    const trimmed=part.trim();
+    if(/^(?:CONSTRAINT\s+`?[\w]+`?\s+)?PRIMARY\s+KEY\s*\(/i.test(trimmed)) { removed=true; continue; }
+    if(/\bPRIMARY\s+KEY\b/i.test(part)) {
+      part=part.replace(/\s+PRIMARY\s+KEY(?:\s+(?:ASC|DESC))?/i,'').replace(/\s+AUTOINCREMENT\b/i,'');
+      removed=true;
+    }
+    rewritten.push(part);
+  }
+  if(!removed) return false;
+  const temp=`__terminal_rebuild_${table}_${Date.now()}`;
+  const renamed=createSql.slice(0,open+1)+rewritten.join(',')+createSql.slice(close);
+  const tempSql=renamed.replace(/^(\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)(?:`[^`]+`|"[^"]+"|[\w]+)/i,`$1${quoteIdentifier(temp)}`);
+  const columns=getSqlColumns(table);
+  const savedIndexes=engineDb.exec(`SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=${sqlLiteral(table)} AND sql IS NOT NULL`)[0]?.values?.map(r=>r[0])||[];
+  const savedTriggers=engineDb.exec(`SELECT sql FROM sqlite_master WHERE type='trigger' AND tbl_name=${sqlLiteral(table)} AND sql IS NOT NULL`)[0]?.values?.map(r=>r[0])||[];
+  engineDb.run('BEGIN');
+  try {
+    engineDb.run(tempSql);
+    if(columns.length) engineDb.run(`INSERT INTO ${quoteIdentifier(temp)} (${columns.map(quoteIdentifier).join(',')}) SELECT ${columns.map(quoteIdentifier).join(',')} FROM ${quoteIdentifier(table)}`);
+    engineDb.run(`DROP TABLE ${quoteIdentifier(table)}`);
+    engineDb.run(`ALTER TABLE ${quoteIdentifier(temp)} RENAME TO ${quoteIdentifier(table)}`);
+    for(const sql of savedIndexes) engineDb.run(sql);
+    for(const sql of savedTriggers) engineDb.run(sql);
+    engineDb.run('COMMIT');
+  } catch(error) {
+    try { engineDb.run('ROLLBACK'); } catch(e) {}
+    throw error;
+  }
+  await persistActiveDatabase();
+  return true;
+}
+
+
+function resolveSqlTableName(requested) {
+  const rows=engineDb.exec(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name <> '__sql_terminal_primary_keys' AND name = ${sqlLiteral(String(requested))} COLLATE NOCASE`);
+  if(!rows.length || !rows[0].values.length) throw new Error(`Table '${requested}' doesn't exist`);
+  return rows[0].values[0][0];
+}
+
+async function dropTableColumn(table, column) {
+  table = resolveSqlTableName(table);
+  const info = engineDb.exec(`PRAGMA table_info(${quoteIdentifier(table)})`)[0]?.values || [];
+  if (!info.some(row => String(row[1]).toLowerCase() === column.toLowerCase())) {
+    throw new Error(`Can't DROP '${column}'; check that column exists`);
+  }
+
+  const master = engineDb.exec(`SELECT sql FROM sqlite_master WHERE type='table' AND name=${sqlLiteral(table)}`);
+  const createSql = master[0]?.values?.[0]?.[0];
+  if (!createSql) throw new Error(`Could not read definition of table '${table}'`);
+  const open = createSql.indexOf('('), close = createSql.lastIndexOf(')');
+  if (open < 0 || close <= open) throw new Error(`Could not rebuild table '${table}'`);
+
+  const parts = splitSqlList(createSql.slice(open + 1, close));
+  const kept = [];
+  let removed = false;
+  const colPattern = new RegExp('(^|[^A-Za-z0-9_$"`])' + column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z0-9_$"`]|$)', 'i');
+
+  for (const part of parts) {
+    const trimmed = part.trim();
+    const leading = trimmed.match(/^(?:`([^`]+)`|"([^"]+)"|\[([^\]]+)\]|([A-Za-z_][\w$]*))/);
+    const leadingName = leading && (leading[1] || leading[2] || leading[3] || leading[4]);
+    const tableConstraint = /^(?:CONSTRAINT\b|PRIMARY\s+KEY\b|UNIQUE\s*\(|CHECK\s*\(|FOREIGN\s+KEY\b)/i.test(trimmed);
+
+    if (!tableConstraint && leadingName && leadingName.toLowerCase() === column.toLowerCase()) {
+      removed = true;
+      continue;
+    }
+    if (tableConstraint && colPattern.test(trimmed)) {
+      removed = true;
+      continue;
+    }
+    kept.push(part);
+  }
+  if (!removed) throw new Error(`Could not locate column '${column}' in table definition`);
+  if (!kept.length) throw new Error('A table must contain at least one column.');
+
+  const remaining = info.map(row => row[1]).filter(name => String(name).toLowerCase() !== column.toLowerCase());
+  const temp = `__terminal_drop_${table}_${Date.now()}`;
+  const rewritten = createSql.slice(0, open + 1) + kept.join(',') + createSql.slice(close);
+  const tempSql = rewritten.replace(
+    /^(\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)(?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w]+)/i,
+    `$1${quoteIdentifier(temp)}`
+  );
+
+  const indexRows = engineDb.exec(`PRAGMA index_list(${quoteIdentifier(table)})`)[0]?.values || [];
+  const savedIndexes = [];
+  for (const ix of indexRows) {
+    const indexName = ix[1];
+    const indexSql = engineDb.exec(`SELECT sql FROM sqlite_master WHERE type='index' AND name=${sqlLiteral(indexName)}`)[0]?.values?.[0]?.[0];
+    if (!indexSql) continue; // Inline constraints are reconstructed from CREATE TABLE.
+    const indexed = engineDb.exec(`PRAGMA index_info(${quoteIdentifier(indexName)})`)[0]?.values?.map(row => row[2]) || [];
+    if (indexed.some(name => String(name).toLowerCase() === column.toLowerCase())) continue;
+    savedIndexes.push(indexSql);
+  }
+
+  const triggerSqls = engineDb.exec(`SELECT sql FROM sqlite_master WHERE type='trigger' AND tbl_name=${sqlLiteral(table)} AND sql IS NOT NULL`)[0]?.values?.map(row => row[0]) || [];
+  const savedTriggers = triggerSqls.filter(sql => !colPattern.test(sql));
+
+  engineDb.run('BEGIN');
+  try {
+    engineDb.run(tempSql);
+    const names = remaining.map(quoteIdentifier).join(',');
+    if (names) engineDb.run(`INSERT INTO ${quoteIdentifier(temp)} (${names}) SELECT ${names} FROM ${quoteIdentifier(table)}`);
+    engineDb.run(`DROP TABLE ${quoteIdentifier(table)}`);
+    engineDb.run(`ALTER TABLE ${quoteIdentifier(temp)} RENAME TO ${quoteIdentifier(table)}`);
+    for (const sql of savedIndexes) engineDb.run(sql);
+    for (const sql of savedTriggers) engineDb.run(sql);
+    engineDb.run('COMMIT');
+  } catch (error) {
+    try { engineDb.run('ROLLBACK'); } catch (e) {}
+    throw error;
+  }
+
+  await persistActiveDatabase();
+  return true;
+}
+
+async function alterTableCommand(clean) {
+  let m;
+
+  // MySQL-compatible ALTER TABLE ... DROP [COLUMN] ...
+  m = clean.match(/^ALTER\s+TABLE\s+`?([\w]+)`?\s+DROP\s+(?:COLUMN\s+)?`?([\w]+)`?$/i);
+  if (m) {
+    await dropTableColumn(m[1], m[2]);
+    addLine(`ALTER TABLE: column ${m[2]} dropped from ${m[1]}.`, 'muted');
+    return true;
+  }
+
+  // MySQL accepts both ADD COLUMN c INT UNIQUE and ADD c INT UNIQUE.
+  // SQLite does not allow UNIQUE in ALTER TABLE ... ADD COLUMN, so add the
+  // column first and create a real unique index in the same guarded operation.
+  m = clean.match(/^ALTER\s+TABLE\s+`?([\w]+)`?\s+ADD\s+(?!(?:UNIQUE|PRIMARY\s+KEY|CONSTRAINT)\b)(?:COLUMN\s+)?`?([\w]+)`?\s+(.+)$/i);
+  if (m) {
+    const table=resolveSqlTableName(m[1]), col=m[2], definition=m[3].trim();
+    if (getSqlColumns(table).includes(col)) throw new Error(`Duplicate column name '${col}'`);
+
+    const hasUnique=/\bUNIQUE\b/i.test(definition);
+    const hasPrimary=/\bPRIMARY\s+KEY\b/i.test(definition);
+    if (hasPrimary) throw new Error('Adding a PRIMARY KEY with ADD COLUMN is not supported. Use ALTER TABLE ... ADD PRIMARY KEY (column).');
+
+    const columnDefinition=definition
+      .replace(/\bUNIQUE\b/ig,'')
+      .replace(/\s+/g,' ')
+      .trim();
+    if (!columnDefinition) throw new Error('A column data type is required.');
+
+    const indexName=`${table}_${col}_unique`;
+    engineDb.run('BEGIN');
+    try {
+      engineDb.run(`ALTER TABLE ${quoteIdentifier(table)} ADD COLUMN ${quoteIdentifier(col)} ${columnDefinition}`);
+      if (hasUnique) {
+        engineDb.run(`CREATE UNIQUE INDEX ${quoteIdentifier(indexName)} ON ${quoteIdentifier(table)} (${quoteIdentifier(col)})`);
+      }
+      engineDb.run('COMMIT');
+    } catch(error) {
+      try { engineDb.run('ROLLBACK'); } catch(e) {}
+      throw error;
+    }
+    await persistActiveDatabase();
+    addLine(hasUnique
+      ? `ALTER TABLE: column ${table}.${col} added with UNIQUE constraint.`
+      : `ALTER TABLE: column ${table}.${col} added.`,'muted');
+    return true;
+  }
+
+  // ADD UNIQUE (column) creates a named SQLite index, which can later be
+  // resolved by either its index name or its column name.
+  m=clean.match(/^ALTER\s+TABLE\s+`?([\w]+)`?\s+ADD\s+(?:CONSTRAINT\s+`?([\w]+)`?\s+)?UNIQUE\s*\(\s*`?([\w]+)`?\s*\)$/i);
+  if(m){
+    const table=resolveSqlTableName(m[1]), index=m[2]||`${table}_${m[3]}_unique`, col=m[3];
+    if(!getSqlColumns(table).includes(col)) throw new Error(`Unknown column '${col}' in '${table}'`);
+    await db.exec(`CREATE UNIQUE INDEX ${quoteIdentifier(index)} ON ${quoteIdentifier(table)} (${quoteIdentifier(col)})`);
+    addLine(`ALTER TABLE: UNIQUE added to ${table}.${col}.`,'muted');
+    return true;
+  }
+
+  m=clean.match(/^ALTER\s+TABLE\s+`?([\w]+)`?\s+ADD\s+PRIMARY\s+KEY\s*\(\s*`?([\w]+)`?\s*\)$/i);
+  if(m){
+    const table=resolveSqlTableName(m[1]), col=m[2];
+    const info=engineDb.exec(`PRAGMA table_info(${quoteIdentifier(table)})`)[0];
+    if(!info || !info.values.some(row=>row[1]===col)) throw new Error(`Unknown column '${col}' in '${table}'`);
+    if(info.values.some(row=>row[5]) || getPrimaryKeyColumns(table).length) throw new Error('Multiple primary key defined');
+    const index=`__terminal_pk_${table}_${col}`;
+    await db.exec(`CREATE UNIQUE INDEX ${quoteIdentifier(index)} ON ${quoteIdentifier(table)} (${quoteIdentifier(col)})`);
+    engineDb.run('INSERT INTO __sql_terminal_primary_keys(table_name,column_name,index_name) VALUES (?,?,?)',[table,col,index]);
+    await persistActiveDatabase();
+    addLine(`ALTER TABLE: PRIMARY KEY added to ${table}.${col}.`,'muted');
+    return true;
+  }
+
+  m=clean.match(/^ALTER\s+TABLE\s+`?([\w]+)`?\s+DROP\s+(PRIMARY\s+KEY|INDEX|KEY|UNIQUE)(?:\s*\(\s*`?([\w]+)`?\s*\)|\s+`?([\w]+)`?)?$/i);
+  if(m){
+    const table=resolveSqlTableName(m[1]), kind=m[2].replace(/\s+/g,' ').toUpperCase(), target=m[3]||m[4];
+
+    if(kind==='PRIMARY KEY'){
+      const found=engineDb.exec(`SELECT index_name FROM __sql_terminal_primary_keys WHERE table_name=${sqlLiteral(table)}`);
+      if(found.length && found[0].values.length){
+        const index=found[0].values[0][0];
+        engineDb.run(`DROP INDEX ${quoteIdentifier(index)}`);
+        engineDb.run('DELETE FROM __sql_terminal_primary_keys WHERE table_name=?',[table]);
+      } else {
+        const declared=engineDb.exec(`PRAGMA table_info(${quoteIdentifier(table)})`)[0]?.values||[];
+        if(declared.some(row=>row[5])) {
+          const dropped=await dropDeclaredPrimaryKey(table);
+          if(!dropped) throw new Error(`Could not remove PRIMARY KEY from '${table}'`);
+        } else {
+          // DESC may expose the first single-column UNIQUE NOT NULL index as
+          // the MySQL-style effective primary key. DROP PRIMARY KEY must drop
+          // that same index instead of incorrectly reporting that no PK exists.
+          const indexes=engineDb.exec(`PRAGMA index_list(${quoteIdentifier(table)})`)[0]?.values||[];
+          let effectiveIndex=null;
+          for(const ix of indexes){
+            if(!ix[2]) continue;
+            const indexInfo=engineDb.exec(`PRAGMA index_info(${quoteIdentifier(ix[1])})`)[0]?.values||[];
+            const names=indexInfo.map(row=>row[2]).filter(Boolean);
+            if(names.length!==1) continue;
+            const column=declared.find(row=>row[1]===names[0]);
+            if(column && column[3]) { effectiveIndex=ix[1]; break; }
+          }
+          if(!effectiveIndex) throw new Error(`Table '${table}' has no PRIMARY KEY`);
+          engineDb.run(`DROP INDEX ${quoteIdentifier(effectiveIndex)}`);
+        }
+      }
+      await persistActiveDatabase();
+      addLine(`ALTER TABLE: PRIMARY KEY removed from ${table}.`,'muted');
+      return true;
+    }
+
+    if(!target) throw new Error('Specify the index name or indexed column to drop.');
+
+    // Inspect real indexes. A DROP INDEX must never report success merely
+    // because SQLite's IF EXISTS silently ignored a missing index.
+    const indexes=engineDb.exec(`PRAGMA index_list(${quoteIdentifier(table)})`)[0]?.values||[];
+    let match=null;
+    for(const ix of indexes){
+      const indexName=ix[1];
+      const columns=engineDb.exec(`PRAGMA index_info(${quoteIdentifier(indexName)})`)[0]?.values||[];
+      const indexedColumns=columns.map(row=>row[2]).filter(Boolean);
+      if(indexName.toLowerCase()===target.toLowerCase() || indexedColumns.some(c=>String(c).toLowerCase()===target.toLowerCase())){
+        match={name:indexName,unique:!!ix[2],origin:ix[3]||'',columns:indexedColumns};
+        break;
+      }
+    }
+
+    const primarySet=new Set([
+      ...(engineDb.exec(`PRAGMA table_info(${quoteIdentifier(table)})`)[0]?.values||[]).filter(row=>row[5]).map(row=>row[1]),
+      ...getPrimaryKeyColumns(table)
+    ]);
+    if(primarySet.has(target) || (match && match.columns.some(c=>primarySet.has(c)))) {
+      throw new Error(`'${target}' belongs to the PRIMARY KEY of '${table}'. Use ALTER TABLE ${table} DROP PRIMARY KEY instead.`);
+    }
+    if(!match) throw new Error(`Can't DROP '${target}'; check that column or index exists`);
+
+    if(match.origin==='u' && !match.name.startsWith('__terminal_pk_')) {
+      // SQLite autoindexes created by inline UNIQUE constraints cannot be
+      // dropped directly. Tell the user exactly why rather than claiming success.
+      throw new Error(`'${target}' is an inline UNIQUE constraint. Removing it requires rebuilding the table; this operation is not supported yet.`);
+    }
+    engineDb.run(`DROP INDEX ${quoteIdentifier(match.name)}`);
+    await persistActiveDatabase();
+    addLine(`ALTER TABLE: index '${match.name}' removed from ${table}.`,'muted');
+    return true;
+  }
+
+  if(/^ALTER\s+TABLE\b/i.test(clean)) return false;
+  return false;
+}
+
+function splitSqlList(source) {
+  const parts=[]; let start=0, depth=0, quote=null;
+  for (let i=0;i<source.length;i++) {
+    const ch=source[i];
+    if (quote) { if (ch===quote) { if (source[i+1]===quote) i++; else quote=null; } }
+    else if (ch==='\"' || ch==="'") quote=ch;
+    else if (ch==='(') depth++;
+    else if (ch===')') depth--;
+    else if (ch===',' && depth===0) { parts.push(source.slice(start,i).trim()); start=i+1; }
+  }
+  parts.push(source.slice(start).trim()); return parts;
+}
+async function rememberImplicitPrimaryKeyColumns(clean) {
+  // SQLite stores primary-key metadata in the table definition. It does not
+  // automatically add a separate NOT NULL clause to ordinary primary-key columns.
+}
+
+async function executeOne(statement) {
+  const sql=statement.trim(); if(!sql) return;
+  const clean=sql.replace(/;\s*$/,'').trim();
+  const upper=clean.toUpperCase();
+  if(/^ALTER\s+TABLE\b/i.test(clean)){ if(await alterTableCommand(clean)) return; }
+  if(clean==='system cls'){ clearAllHistory(); return; }
+  let m=clean.match(/^CREATE\s+DATABASE\s+(IF\s+NOT\s+EXISTS\s+)?`?([\w]+)`?$/i);
+  if(m){ const name=validName(m[2]); if(databaseEngines.has(name)){ if(!m[1]) addLine(`ERROR: database '${name}' already exists`,'error'); else addLine('Query OK. Database already exists.','muted'); return; } await createDatabase(name); addLine('Query OK, 1 row affected.','muted'); return; }
+  m=clean.match(/^DROP\s+DATABASE\s+(IF\s+EXISTS\s+)?`?([\w]+)`?$/i);
+  if(m){ const name=validName(m[2]); if(!databaseEngines.has(name)){ if(m[1]){addLine('Query OK. Database did not exist.','muted');return;} throw new Error(`Unknown database '${name}'`); } const wasActive=name===activeDatabase; if(wasActive){await persistActiveDatabase(); activeDatabase='template1'; engineDb=databaseEngines.get('template1');} databaseEngines.delete(name); await deleteStoredDatabase(name); setPrompt(); addLine('Query OK, database dropped.','muted'); return; }
+  m=clean.match(/^USE\s+`?([\w]+)`?$/i);
+  if(m){ const name=validName(m[1]); if(!databaseEngines.has(name)) throw new Error(`Unknown database '${name}'`); await switchDatabase(name); activeDatabase=name; setPrompt(); addLine(`Database changed to '${name}'`,'muted'); return; }
+  if(/^ANUJ\s+TREE?$/i.test(clean)){ await showDatabaseTree(); return; }
+  if(upper==='SHOW DATABASES'){ await listDatabases(); return; }
+  if(upper==='SHOW TABLES') { const header='Tables_in_'+activeDatabase; addTable(getSqlTables().map(table_name=>({[header]:table_name})),[{name:header}]); return; }
+  m=clean.match(/^(?:DESCRIBE|DESC|SHOW\s+COLUMNS\s+FROM)\s+`?([\w]+)`?$/i);
+  if(m){
+    const table=m[1], cols=getSqlColumns(table);
+    if(!cols.length){addLine(`ERROR: Table '${table}' doesn't exist`,'error');return;}
+    const info=engineDb.exec(`PRAGMA table_info(${quoteIdentifier(table)})`)[0];
+    const primaryCols=new Set([...(info?.values||[]).filter(r=>r[5]).map(r=>r[1]),...getPrimaryKeyColumns(table)]);
+    const uniqueCols=new Set();
+    const uniqueNotNullCols=[];
+    try {
+      const indexes=engineDb.exec(`PRAGMA index_list(${quoteIdentifier(table)})`)[0]?.values||[];
+      for(const ix of indexes){
+        if(!ix[2]) continue;
+        const indexInfo=engineDb.exec(`PRAGMA index_info(${quoteIdentifier(ix[1])})`)[0];
+        const names=(indexInfo?.values||[]).map(row=>row[2]).filter(Boolean);
+        if(names.length===1){
+          const col=names[0];
+          uniqueCols.add(col);
+          const columnInfo=(info?.values||[]).find(row=>row[1]===col);
+          // MySQL displays a single-column UNIQUE NOT NULL index as PRI
+          // when the table has no explicitly declared primary key.
+          if(columnInfo && (columnInfo[3] || primaryCols.has(col))) uniqueNotNullCols.push(col);
+        }
+      }
+    } catch(e) {}
+    // If no real primary key exists, MySQL-style DESCRIBE treats the first
+    // single-column UNIQUE NOT NULL index as the table's effective primary key.
+    const effectivePrimaryCols=new Set(primaryCols);
+    if(effectivePrimaryCols.size===0 && uniqueNotNullCols.length) effectivePrimaryCols.add(uniqueNotNullCols[0]);
+    const rows=(info?.values||[]).map(r=>({Field:r[1],Type:r[2]||'NULL',Null:(r[3] || effectivePrimaryCols.has(r[1]))?'NO':'YES',Key:effectivePrimaryCols.has(r[1])?'PRI':(uniqueCols.has(r[1])?'UNI':''),Default:r[4]===null?'NULL':String(r[4]),Extra:/AUTOINCREMENT/i.test(r[2]||'')?'auto_increment':''}));
+    addTable(rows,[{name:'Field'},{name:'Type'},{name:'Null'},{name:'Key'},{name:'Default'},{name:'Extra'}]); return;
+  }
+  let normalized=clean
+    .replace(/\bAUTO_INCREMENT\b/gi,'AUTOINCREMENT')
+    .replace(/\bUNSIGNED\b/gi,'')
+    .replace(/\bENGINE\s*=\s*\w+/gi,'')
+    .replace(/\bDEFAULT\s+CURRENT_TIMESTAMP\(\)/gi,'DEFAULT CURRENT_TIMESTAMP')
+    .replace(/\bNOW\s*\(\s*\)/gi,'CURRENT_TIMESTAMP')
+    .replace(/^TRUNCATE\s+(?:TABLE\s+)?/i,'DELETE FROM ')
+    .replace(/^INSERT\s+IGNORE\s+INTO/i,'INSERT OR IGNORE INTO');
+  // Validate values assigned to DATE columns before SQLite stores them as plain text.
+  validateDateAssignments(clean);
+  // SQLite accepts MySQL backtick identifiers and common MySQL scalar functions.
+  const results=await db.exec(normalized);
+  if(/^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\b/i.test(clean)) await rememberImplicitPrimaryKeyColumns(clean);
+  if(results.length){ for(const r of results){ if(r.rows?.length) addTable(r.rows,r.fields); else addLine(`Query OK. ${r.affectedRows??0} rows affected.`,'muted'); } }
+  else addLine('Query OK. 0 rows affected.','muted');
+}
+async function executeBuffer() {
+  hideSuggestions();
+  const raw=input.value.trim();
+  if (!raw || busy) return;
+  busy=true;
+  input.disabled=true;
+  try {
+    const terminalCommand=raw.trim();
+    if (/^system\s+cls$/.test(terminalCommand)) {
+      input.value='';
+      clearAllHistory();
+      return;
+    }
+    // Split complete SQL statements at semicolons; preserve semicolons inside quoted strings.
+    const statements=[];
+    let start=0, quote=null;
+    for (let i=0;i<raw.length;i++) {
+      const ch=raw[i];
+      if (quote) {
+        if (ch===quote) {
+          if (raw[i+1]===quote) i++;
+          else quote=null;
+        }
+      } else if (ch==="'" || ch==='"') quote=ch;
+      else if (ch===';') { statements.push(raw.slice(start,i+1)); start=i+1; }
+    }
+    const remainder=raw.slice(start).trim();
+    if (remainder) { input.disabled=false; busy=false; return; }
+    await rememberCommand(raw);
+    addLine(`${getPromptText()} ${raw}`,'green');
+    input.value='';
+    hideSuggestions();
+    for (const stmt of statements) await executeOne(stmt);
+  } catch (e) {
+    addLine('ERROR: '+(e?.message||String(e)),'error');
+  } finally {
+    busy=false;
+    input.disabled=false;
+    input.focus();
+  }
+}
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  if (input.value.trim().endsWith(';')) executeBuffer();
+});
+input.addEventListener('input',()=>{
+  input.style.height='auto';
+  input.style.height=Math.min(input.scrollHeight,150)+'px';
+  updateSuggestions();
+});
+input.addEventListener('keydown',async e=>{
+  if (suggestionItems.length && e.key==='ArrowDown') { e.preventDefault(); moveSuggestion(1); return; }
+  if (suggestionItems.length && e.key==='ArrowUp') { e.preventDefault(); moveSuggestion(-1); return; }
+  // Enter is reserved for executing SQL (or inserting a newline).
+  // Suggestions are selected only by tapping/clicking or pressing Tab.
+  if (suggestionItems.length && e.key==='Tab') { e.preventDefault(); applySuggestion(suggestionIndex); return; }
+  if (e.key==='Escape' && suggestionItems.length) { hideSuggestions(); return; }
+  if (e.key==='Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (input.value.trim().endsWith(';') || /^system\s+cls$/.test(input.value.trim())) await executeBuffer();
+    else {
+      const pos=input.selectionStart;
+      const before=input.value.slice(0,pos), after=input.value.slice(input.selectionEnd);
+      input.value=before+'\n'+after;
+      input.selectionStart=input.selectionEnd=pos+1;
+      input.dispatchEvent(new Event('input'));
+    }
+  } else if (e.key==='ArrowUp' && input.selectionStart===0 && input.selectionEnd===0) {
+    e.preventDefault(); recallHistory(-1);
+  } else if (e.key==='ArrowDown' && input.selectionStart===input.value.length) {
+    e.preventDefault(); recallHistory(1);
+  }
+});
+$('history-up').addEventListener('click',()=>recallHistory(-1));
+$('history-down').addEventListener('click',()=>recallHistory(1));
+document.addEventListener('click', event => { if (!form.contains(event.target)) hideSuggestions(); });
+// A deliberate click/tap nudges the command field only a little higher.
+// No repeated repositioning occurs while typing or while the user scrolls manually.
+let commandPointerFocus = false;
+input.addEventListener('pointerdown', () => { commandPointerFocus = true; });
+input.addEventListener('focus', () => {
+  if (!commandPointerFocus) return;
+  commandPointerFocus = false;
+  setTimeout(() => window.scrollBy({ top: 76, left: 0, behavior: 'smooth' }), 70);
+});
+
+
+
+
+
+
+// Local browser SQL engine: SQLite compiled to WebAssembly, with a MySQL-style
+// compatibility layer for the terminal's common commands. Each logical database
+// is stored separately in IndexedDB and survives reloads where browser storage allows.
+let engineDb=null;
+const databaseEngines=new Map();
+const DB_STORE='sqlTerminalDatabasesV2';
+let storageMode='persistent';
+function openDatabaseStore(){ return new Promise((resolve,reject)=>{ const req=indexedDB.open('sql-terminal-local-engine',1); req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('databases'))req.result.createObjectStore('databases');}; req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); }); }
+let idbPromise=null;
+function getIdb(){ if(!idbPromise) idbPromise=openDatabaseStore(); return idbPromise; }
+async function readStoredDatabase(name){ try{const idb=await getIdb();return await new Promise((resolve,reject)=>{const tx=idb.transaction('databases','readonly');const req=tx.objectStore('databases').get(name);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);});}catch(e){storageMode='temporary';return null;} }
+async function writeStoredDatabase(name,bytes){ try{const idb=await getIdb();await new Promise((resolve,reject)=>{const tx=idb.transaction('databases','readwrite');tx.objectStore('databases').put(bytes,name);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(e){storageMode='temporary';} }
+async function deleteStoredDatabase(name){try{const idb=await getIdb();await new Promise((resolve,reject)=>{const tx=idb.transaction('databases','readwrite');tx.objectStore('databases').delete(name);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(e){}}
+async function readStoredAsset(key){try{const idb=await getIdb();return await new Promise((resolve,reject)=>{const tx=idb.transaction('databases','readonly');const req=tx.objectStore('databases').get(key);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);});}catch(e){return null;}}
+async function writeStoredAsset(key,value){try{const idb=await getIdb();await new Promise((resolve,reject)=>{const tx=idb.transaction('databases','readwrite');tx.objectStore('databases').put(value,key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(e){storageMode='temporary';}}
+async function persistActiveDatabase(){ if(engineDb && activeDatabase) await writeStoredDatabase(activeDatabase,engineDb.export()); }
+function getSqlTables(database=activeDatabase){const target=databaseEngines.get(database);if(!target)return[];const r=target.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name <> '__sql_terminal_primary_keys' ORDER BY name");return r.length?r[0].values.map(x=>x[0]):[];}
+function getSqlColumns(table,database=activeDatabase){const target=databaseEngines.get(database);if(!target)return[];try{const r=target.exec(`PRAGMA table_info(${quoteIdentifier(table)})`);return r.length?r[0].values.map(x=>x[1]):[];}catch(e){return[];}}
+function getPrimaryKeyColumns(table,database=activeDatabase){const target=databaseEngines.get(database);if(!target)return[];try{const r=target.exec(`SELECT column_name FROM __sql_terminal_primary_keys WHERE table_name=${sqlLiteral(table)}`);return r.length?r[0].values.map(x=>x[0]):[];}catch(e){return[];}}
+function sqlLiteral(value){return "'"+String(value).replaceAll("'","''")+"'";}
+function initializeCompatMetadata(engine){engine.run('CREATE TABLE IF NOT EXISTS __sql_terminal_primary_keys (table_name TEXT NOT NULL, column_name TEXT NOT NULL, index_name TEXT NOT NULL, PRIMARY KEY(table_name,column_name))');}
+async function createDatabase(name){const SQL=window.__SQLJS;const engine=new SQL.Database();initializeCompatMetadata(engine);databaseEngines.set(name,engine);await writeStoredDatabase(name,engine.export());}
+async function switchDatabase(name){if(engineDb)await persistActiveDatabase();activeDatabase=name;engineDb=databaseEngines.get(name);}
+function rowsFromSqlResult(result,affectedRows=0){const fields=(result.columns||[]).map(name=>({name}));const rows=(result.values||[]).map(values=>values.slice());return{rows,fields,affectedRows};}
+function splitSqlTopLevel(source,delimiter=','){
+ const parts=[];let start=0,depth=0,quote=null;
+ for(let i=0;i<source.length;i++){
+  const ch=source[i];
+  if(quote){if(ch===quote){if(source[i+1]===quote)i++;else quote=null;}else if(ch==='\\' && quote!==']')i++;}
+  else if(ch==="'"||ch==='"'||ch==='`')quote=ch;
+  else if(ch==='(')depth++;
+  else if(ch===')')depth--;
+  else if(ch===delimiter&&depth===0){parts.push(source.slice(start,i).trim());start=i+1;}
+ }
+ parts.push(source.slice(start).trim());return parts;
+}
+function unwrapSqlIdentifier(value){return String(value||'').trim().replace(/^[`"\[]|[`"\]]$/g,'');}
+function isValidSqlDate(value){
+ let year,month,day;const v=String(value).trim();
+ const m=v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(!m)return false;
+ year=Number(m[1]);month=Number(m[2]);day=Number(m[3]);
+ if(year<1||month<1||month>12||day<1)return false;
+ const leap=(year%4===0&&year%100!==0)||year%400===0;
+ const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+ return day<=days[month-1];
+}
+function validateDateLiteral(value,column){
+ const raw=String(value).trim();
+ if(/^NULL$/i.test(raw))return;
+ if((raw.startsWith("'")&&raw.endsWith("'"))||(raw.startsWith('"')&&raw.endsWith('"'))){
+  const date=raw.slice(1,-1).replace(/''/g,"'").replace(/""/g,'"');
+  if(!isValidSqlDate(date))throw new Error(`Incorrect date value '${date}' for column '${column}'. Use YYYY-MM-DD (year-month-day).`);
+  return;
+ }
+ // Permit SQL date-producing expressions such as CURRENT_DATE; reject bare numbers/identifiers.
+ if(/^CURRENT_DATE(?:\s*\(\s*\))?$/i.test(raw))return;
+ if(/^DATE\s*\(.*\)$/i.test(raw))return;
+ throw new Error(`Incorrect date value ${raw} for column '${column}'. Use YYYY-MM-DD (year-month-day).`);
+}
+// Normalize legacy DD-MM-YYYY values in DATE columns to ISO YYYY-MM-DD.
+// Older versions stored dates as text, so one calendar date could be grouped
+// separately when stored once as DD-MM-YYYY and once as YYYY-MM-DD.
+function normalizeLegacyDateColumns(engine){
+ const tables=engine.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name <> '__sql_terminal_primary_keys'")[0]?.values||[];
+ for(const [table] of tables){
+  let info;
+  try{info=engine.exec(`PRAGMA table_info(${quoteIdentifier(table)})`)[0]?.values||[];}catch(e){continue;}
+  for(const colInfo of info){
+   const column=colInfo[1], declaredType=String(colInfo[2]||'');
+   if(!/\\bDATE\\b/i.test(declaredType)||/TIME/i.test(declaredType))continue;
+   let records;
+   try{records=engine.exec(`SELECT rowid, ${quoteIdentifier(column)} FROM ${quoteIdentifier(table)} WHERE typeof(${quoteIdentifier(column)})='text'`)[0]?.values||[];}catch(e){continue;}
+   for(const [rowid,value] of records){
+    if(typeof value!=='string')continue;
+    const match=value.trim().match(/^(\\d{2})-(\\d{2})-(\\d{4})$/);
+    if(!match)continue;
+    const [,day,month,year]=match;
+    const iso=`${year}-${month}-${day}`;
+    if(!isValidSqlDate(iso))continue;
+    try{engine.run(`UPDATE ${quoteIdentifier(table)} SET ${quoteIdentifier(column)}=? WHERE rowid=?`,[iso,rowid]);}catch(e){}
+   }
+  }
+ }
+}
+function validateDateAssignments(sql){
+ let m=sql.match(/^INSERT\s+(?:OR\s+\w+\s+)?INTO\s+([`"\[]?[\w]+[`"\]]?)(?:\s*\((.*?)\))?\s*VALUES\s*(.+)$/is);
+ if(m){
+  const table=unwrapSqlIdentifier(m[1]);
+  const info=engineDb.exec(`PRAGMA table_info(${quoteIdentifier(table)})`)[0]?.values||[];
+  const columns=m[2]?splitSqlTopLevel(m[2]).map(unwrapSqlIdentifier):info.map(r=>r[1]);
+  const dateIndexes=[];columns.forEach((col,i)=>{const meta=info.find(r=>String(r[1]).toLowerCase()===col.toLowerCase());if(meta&&/\bDATE\b/i.test(String(meta[2]||''))&&!/TIME/i.test(String(meta[2]||'')))dateIndexes.push([i,col]);});
+  if(!dateIndexes.length)return;
+  const valuesPart=m[3].replace(/;\s*$/,'').trim();
+  const tuples=[];let depth=0,quote=null,start=-1;
+  for(let i=0;i<valuesPart.length;i++){
+   const ch=valuesPart[i];
+   if(quote){if(ch===quote){if(valuesPart[i+1]===quote)i++;else quote=null;}}
+   else if(ch==="'"||ch==='"'||ch==='`')quote=ch;
+   else if(ch==='('){if(depth===0)start=i+1;depth++;}
+   else if(ch===')'){depth--;if(depth===0)tuples.push(valuesPart.slice(start,i));}
+  }
+  for(const tuple of tuples){const vals=splitSqlTopLevel(tuple);for(const [idx,col] of dateIndexes)if(vals[idx]!==undefined)validateDateLiteral(vals[idx],col);}
+  return;
+ }
+ m=sql.match(/^UPDATE\s+([`"\[]?[\w]+[`"\]]?)\s+SET\s+([\s\S]*?)(?:\s+WHERE\s+[\s\S]*)?$/i);
+ if(m){
+  const table=unwrapSqlIdentifier(m[1]);const info=engineDb.exec(`PRAGMA table_info(${quoteIdentifier(table)})`)[0]?.values||[];
+  for(const assignment of splitSqlTopLevel(m[2])){
+   const a=assignment.match(/^\s*([`"\[]?[\w]+[`"\]]?)\s*=\s*([\s\S]+)$/);if(!a)continue;
+   const col=unwrapSqlIdentifier(a[1]);const meta=info.find(r=>String(r[1]).toLowerCase()===col.toLowerCase());
+   if(meta&&/\bDATE\b/i.test(String(meta[2]||''))&&!/TIME/i.test(String(meta[2]||'')))validateDateLiteral(a[2],col);
+  }
+ }
+}
+const db={
+ async query(sql,params=[]){
+  const q=String(sql);
+  if(/FROM\s+public\.__sql_terminal_databases/i.test(q))return{rows:[...databaseEngines.keys()].sort().map(db_name=>({db_name})),fields:[{name:'db_name'}]};
+  if(/FROM\s+pg_tables/i.test(q))return{rows:getSqlTables().map(tablename=>({tablename})),fields:[{name:'tablename'}]};
+  if(/information_schema\.columns/i.test(q)){const table=params[1]||params[0];return{rows:getSqlColumns(table).map((column_name,i)=>({column_name,ordinal_position:i+1})),fields:[{name:'column_name'}]};}
+  const converted=q.replace(/\$(\d+)/g,(_,n)=>'?');const stmt=engineDb.prepare(converted);try{stmt.bind(params);const rows=[];while(stmt.step())rows.push(stmt.getAsObject());const fields=stmt.getColumnNames().map(name=>({name}));return{rows,fields,affectedRows:engineDb.getRowsModified()};}finally{stmt.free();}
+ },
+ async exec(sql){
+  let normalized=String(sql).replace(/\bILIKE\b/gi,'LIKE');
+
+  // Match the row order shown by the user's MariaDB reference for a two-table
+  // Cartesian product: the second FROM table is the outer loop and the first
+  // FROM table changes fastest. Explicitly project columns in the original
+  // SELECT * order, then reverse the physical join order. This also preserves
+  // duplicate headings and values from both tables.
+  function reorderTwoTableCartesian(query){
+   const match=query.match(/^\s*SELECT\s+\*\s+FROM\s+(`?[\w]+`?)(?:\s+(?:AS\s+)?([\w]+))?\s*(?:,|CROSS\s+JOIN)\s*(`?[\w]+`?)(?:\s+(?:AS\s+)?([\w]+))?\s*;?\s*$/i);
+   if(!match) return query;
+   const rawFirst=match[1], rawSecond=match[3];
+   const firstAlias=match[2]||rawFirst.replaceAll('`','');
+   const secondAlias=match[4]||rawSecond.replaceAll('`','');
+   // Avoid mistaking a join keyword for a table alias.
+   if(/^(WHERE|ON|JOIN|CROSS)$/i.test(firstAlias)||/^(WHERE|ON|JOIN|CROSS)$/i.test(secondAlias)) return query;
+   const first=resolveSqlTableName(rawFirst.replaceAll('`',''));
+   const second=resolveSqlTableName(rawSecond.replaceAll('`',''));
+   const firstCols=getSqlColumns(first), secondCols=getSqlColumns(second);
+   if(!firstCols.length||!secondCols.length) return query;
+   const projection=[
+    ...firstCols.map(col=>`${quoteIdentifier(firstAlias)}.${quoteIdentifier(col)}`),
+    ...secondCols.map(col=>`${quoteIdentifier(secondAlias)}.${quoteIdentifier(col)}`)
+   ].join(', ');
+   const firstRef=quoteIdentifier(first)+(firstAlias!==first?` AS ${quoteIdentifier(firstAlias)}`:'');
+   const secondRef=quoteIdentifier(second)+(secondAlias!==second?` AS ${quoteIdentifier(secondAlias)}`:'');
+   return `SELECT ${projection} FROM ${secondRef} CROSS JOIN ${firstRef}`;
+  }
+  normalized=reorderTwoTableCartesian(normalized);
+
+  // MariaDB/MySQL-style UNION output: when no outer ORDER BY is specified,
+  // preserve the row order of the first SELECT, then append previously unseen
+  // rows from each following SELECT in that SELECT's order. SQLite's native
+  // UNION may sort rows while deduplicating, which is not what MariaDB showed
+  // in the user's reference output.
+  function splitUnionBranches(query){
+   const parts=[];let start=0,depth=0,quote=null;
+   for(let i=0;i<query.length;i++){
+    const ch=query[i];
+    if(quote){
+     if(ch===quote){
+      if(query[i+1]===quote){i++;continue;}
+      if(quote==="'" && query[i+1]==="'"){i++;continue;}
+      quote=null;
+     }else if(ch==='\\' && quote!=="`"){i++;}
+     continue;
+    }
+    if(ch==="'"||ch==='"'||ch==='`'){quote=ch;continue;}
+    if(ch==='('){depth++;continue;}
+    if(ch===')'){depth=Math.max(0,depth-1);continue;}
+    if(depth===0 && /^UNION\b/i.test(query.slice(i))){
+     const before=query.slice(0,i);
+     const after=query.slice(i).match(/^UNION\s+(ALL\s+|DISTINCT\s+)?/i);
+     if(after){
+      parts.push({sql:before.trim(),all:/^UNION\s+ALL/i.test(after[0])});
+      i+=after[0].length-1;start=i+1;
+     }
+    }
+   }
+   if(parts.length)parts.push({sql:query.slice(start).trim(),all:false});
+   return parts;
+  }
+
+  const unionParts=splitUnionBranches(normalized);
+  const hasOuterOrderBy=/\bORDER\s+BY\b/i.test(normalized);
+  let out;
+  if(unionParts.length>1 && !hasOuterOrderBy &&
+     unionParts.every(part=>/^SELECT\b/i.test(part.sql))){
+   const first=engineDb.exec(unionParts[0].sql);
+   if(!first.length){out=[];}
+   else{
+    const columns=first[0].columns;
+    const combined=first[0].values.map(row=>row.slice());
+    const seen=new Set(combined.map(row=>JSON.stringify(row)));
+    for(let i=1;i<unionParts.length;i++){
+     const branch=engineDb.exec(unionParts[i].sql);
+     if(!branch.length)continue;
+     for(const row of branch[0].values){
+      const key=JSON.stringify(row);
+      if(unionParts[i-1].all || !seen.has(key)){
+       combined.push(row.slice());
+       seen.add(key);
+      }
+     }
+    }
+    out=[{columns,values:combined}];
+   }
+  }else{
+   out=engineDb.exec(normalized);
+  }
+
+  const isDml=/^\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b/i.test(normalized);
+  const affectedRows=isDml?engineDb.getRowsModified():0;
+  await persistActiveDatabase();
+  // SQLite returns no result-set object for INSERT/UPDATE/DELETE. Preserve its
+  // actual change count in a small status result instead of defaulting to zero.
+  return out.length?out.map(result=>rowsFromSqlResult(result,affectedRows)):[{rows:[],fields:[],affectedRows}];
+ }
+};
+async function startDatabase(){
+ const status=$('status'),startup=$('startup-message');
+ try{
+  // Download the engine files once, then reuse the saved copies from IndexedDB
+  // on later opens (including offline opens in the same browser profile).
+  const engineBase='https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/';
+  let jsSource=await readStoredAsset('__asset_sqljs_js');
+  let wasmBytes=await readStoredAsset('__asset_sqljs_wasm');
+  if(!jsSource){const response=await fetch(engineBase+'sql-wasm.js');if(!response.ok)throw new Error('Could not download the local SQL engine library.');jsSource=await response.text();await writeStoredAsset('__asset_sqljs_js',jsSource);}
+  if(!wasmBytes){const response=await fetch(engineBase+'sql-wasm.wasm');if(!response.ok)throw new Error('Could not download the local SQL engine WebAssembly file.');wasmBytes=new Uint8Array(await response.arrayBuffer());await writeStoredAsset('__asset_sqljs_wasm',wasmBytes);}
+  const scriptUrl=URL.createObjectURL(new Blob([jsSource],{type:'text/javascript'}));
+  const initSqlJs=await new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src=scriptUrl;
+    script.onload=()=>{URL.revokeObjectURL(scriptUrl);resolve(window.initSqlJs);};
+    script.onerror=()=>{URL.revokeObjectURL(scriptUrl);reject(new Error('The saved SQL engine library could not be started.'));};
+    document.head.appendChild(script);
+  });
+  if(typeof initSqlJs!=='function') throw new Error('The SQL engine library did not initialize correctly.');
+  const SQL=await initSqlJs({wasmBinary:wasmBytes});
+  window.__SQLJS=SQL;
+  try{await getIdb();}catch(e){storageMode='temporary';}
+  const names=['template1'];
+  try{const idb=await getIdb();await new Promise((resolve,reject)=>{const tx=idb.transaction('databases','readonly');const req=tx.objectStore('databases').getAllKeys();req.onsuccess=()=>{for(const k of req.result)if(typeof k==='string' && !k.startsWith('__asset_') && !names.includes(k))names.push(k);resolve();};req.onerror=()=>reject(req.error);});}catch(e){storageMode='temporary';}
+  for(const name of names){const saved=await readStoredDatabase(name);let engine;if(saved){try{engine=new SQL.Database(new Uint8Array(saved));}catch(e){engine=new SQL.Database();}}else engine=new SQL.Database();initializeCompatMetadata(engine);normalizeLegacyDateColumns(engine);databaseEngines.set(name,engine);}
+  activeDatabase='template1';engineDb=databaseEngines.get(activeDatabase);
+  // Store the databases known to this browser in the same IndexedDB store.
+  await persistActiveDatabase();
+  status.textContent=storageMode==='persistent'?'● Connected':'● Connected · temporary';status.style.color='#83e0a0';startup.remove();input.disabled=false;
+  addLine(storageMode==='persistent'?'Persistent local database ready.':'Local database ready in temporary mode; browser storage is unavailable.','green');
+  addLine('MySQL-compatible local engine ready (SQLite WASM + compatibility layer).','muted');
+  addLine('Common MySQL commands are supported; advanced MySQL-specific features may differ.','muted');
+  setPrompt();input.focus();
+ }catch(e){status.textContent='● Not connected';status.style.color='#ff8585';startup.className='line error';startup.textContent='Could not load the local SQL engine. Connect to the internet once and reload. Details: '+(e?.message||String(e));}
+}
+startDatabase();
+</script>
+</body>
+</html>
